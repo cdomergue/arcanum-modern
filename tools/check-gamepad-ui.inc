@@ -38,6 +38,7 @@ static void check_pad_focus_action(int action)
     for(int i=0;i<pad_focus_count;i++)if(pad_focus_nodes[i].action==action){pad_focus_index=i;return;}
     fprintf(stderr,"Missing pad focus action %d on screen %d\n",action,pad_screen());assert(false);
 }
+#include "check-save-directory-ui.inc"
 static void check_gamepad_ui(void)
 {
     /* ShopMap's blank floor is impassable. Create a real, walkable test patch
@@ -420,6 +421,7 @@ static void check_gamepad_ui(void)
         check_pad_frame(i?"gamepad-save-1280x800":"gamepad-load-1280x800");
         assert(pad_focus_count>0);mainmenu_ui_close(false);check_pad_frame(NULL);
     }
+    if(SDL_getenv("ARCANUM_CHECK_SAVE_DIRECTORY"))check_save_directory_ui();
     assert(SDL_DetachVirtualJoystick(id));check_pad_frame(NULL);assert(!gamepad.device && !follow_walk.pc);
     puts("PASS: controller menu rows and values, character points and skills, main/pause menu haptics, R3 target cycling and A attack, item/spell/skill bindings, map pan/zoom, native aim cursor and movement, scripted scenery, Y outside PC turn, menu wheels, cancellation, damage rumble and hot unplug");
 }

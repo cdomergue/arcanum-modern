@@ -35,6 +35,17 @@ class Packages(unittest.TestCase):
         with self.assertRaisesRegex(ValueError,'Published operation'):package.validate_upgrade(new,bad)
         bad=copy.deepcopy(new);bad['operations'].append(dict(id='retroactive',revision=1,kind='global',field='global_flag',index=3101))
         with self.assertRaisesRegex(ValueError,'published history'):package.validate_upgrade(new,bad)
+    def test_preflight_is_read_only_and_install_rechecks_reviewed_bytes(self):
+        first = self.compiled(self.base, 'review')
+        root = self.game/'ArcanumModern/world-updates'
+        review = package.preflight_install(first, self.game)
+        self.assertFalse(root.exists())
+        changed = self.compiled(dict(self.base, version='2.0', revision=2), 'changed')
+        with self.assertRaisesRegex(ValueError, 'changed since preflight'):
+            package.install_package(changed, self.game, expected_runtime=review.runtime)
+        self.assertFalse(root.exists())
+        self.assertEqual(package.install_package(first, self.game, expected_runtime=review.runtime), review.target)
+
     def test_dependencies_and_cycle_leave_registry_intact(self):
         first=self.compiled(self.base,'v1');package.install_package(first,self.game)
         registry=self.game/'ArcanumModern/world-updates/index.mes';original=registry.read_bytes()
@@ -60,6 +71,9 @@ class Packages(unittest.TestCase):
         first=copy.deepcopy(self.base);other=copy.deepcopy(first);other['package_id']='test.other'
         with self.assertRaisesRegex(ValueError,'Overlapping'):
             package.validate_composition({'test.base':first,'test.other':other})
+        other['operations'][0]['index'] = str(first['operations'][0]['index'])
+        with self.assertRaisesRegex(ValueError, 'Overlapping'):
+            package.validate_composition({'test.base': first, 'test.other': other})
         other['requires']=[dict(package_id='test.base',min_revision=1)]
         package.validate_composition({'test.base':first,'test.other':other})
         first['resources']=[dict(path='scr/00123_first.scr',sha256='0'*64)]

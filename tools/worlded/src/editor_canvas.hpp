@@ -10,9 +10,24 @@ class ObjectPalette : public QListWidget {
 public:
     std::function<void()> visibleItemsChanged;
     explicit ObjectPalette(QWidget* parent=nullptr) : QListWidget(parent) {
-        setViewMode(IconMode); setResizeMode(Adjust); setMovement(Static);
-        setIconSize({72,64}); setGridSize({110,104}); setSpacing(4);
-        setWordWrap(true); setDragEnabled(true); setSelectionMode(SingleSelection);
+        setListView(false);
+        setSelectionMode(SingleSelection);
+    }
+    void setListView(bool list) {
+        setViewMode(list ? ListMode : IconMode);
+        setFlow(list ? TopToBottom : LeftToRight);
+        setWrapping(!list);
+        setWordWrap(!list);
+        setResizeMode(Adjust);
+        setMovement(Static);
+        setDragEnabled(true);
+        setIconSize(list ? QSize(26,26) : QSize(72,64));
+        setHorizontalScrollBarPolicy(list ? Qt::ScrollBarAlwaysOff : Qt::ScrollBarAsNeeded);
+        setGridSize(list ? listCellSize() : QSize(110,104));
+        setSpacing(list ? 1 : 4);
+        doItemsLayout();
+        if (currentItem() && !currentItem()->isHidden()) scrollToItem(currentItem());
+        if (visibleItemsChanged) visibleItemsChanged();
     }
     void startDrag(Qt::DropActions) override {
         if (!currentItem()) return;
@@ -23,7 +38,12 @@ public:
     }
     void resizeEvent(QResizeEvent* event) override {
         QListWidget::resizeEvent(event);
+        if (viewMode()==ListMode && gridSize()!=listCellSize()) setGridSize(listCellSize());
         if(visibleItemsChanged) visibleItemsChanged();
+    }
+private:
+    QSize listCellSize() const {
+        return {viewport()->width(), std::max(fontMetrics().height(),iconSize().height())+4};
     }
 };
 

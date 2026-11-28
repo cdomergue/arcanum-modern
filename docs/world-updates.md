@@ -12,6 +12,14 @@ explains how to capture a reference, import an existing chest and publish later
 revisions. Ordinary campaign export still produces replacement resources for a
 separate installation; it is not this workflow.
 
+For a graphical workspace, run `python tools/world-updates/package_gui.py` with
+Python 3 and Tk installed. Use **Manifest** to edit JSON and refresh resource
+checksums. Save the file as `manifest.json` in the source folder, then use
+**Compilation** to validate it and build into a new folder. **Package** shows
+operations, resource verification and dependencies. In **Installation**, choose
+the package and game folders, review the preflight, then confirm the installation.
+**Game Registry** shows installed and bundled revisions and checks their composition.
+
 Close the game before changing installed packages. From the repository, validate
 and install an exported folder:
 

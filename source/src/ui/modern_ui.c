@@ -8,6 +8,7 @@
 #include "ui/modern_ui.h"
 #include "ui/modern_graphics.h"
 #include "ui/modern_gamepad.h"
+#include "game/modern_save_directory.h"
 #include "ui/modern_version.h"
 
 #include <math.h>
@@ -164,6 +165,14 @@ static float text_line_height(void) { return 27*text_scale/100.0f; }
 static bool follow_camera;
 static ModernPadState gamepad;
 static bool pad_pause_request;
+static bool save_directory_open;
+static int save_directory_phase;
+static void save_directory_tick(void);
+static void save_directory_draw(void);
+static void save_directory_action(int action);
+static void save_directory_cancel(void);
+static void save_directory_shutdown(void);
+static bool save_directory_event(SDL_Event* event);
 static void follow_walk_stop(void);
 static void pad_ui_tick(void);
 static void pad_draw(void);
@@ -1863,7 +1872,7 @@ static void draw_menu(void)
                 fill((SDL_FRect){bx,row+39,bw,3},(SDL_Color){76,57,37,255});
                 fill((SDL_FRect){bx,row+39,bw*option.value/option.maximum,3},GOLD);
             }
-            row+=options_tab==0?47:62;
+            row+=options_tab==0?43:62;
         }
         if(options_tab==0){
             bool autosave=settings_get_value(&settings,MODERN_AUTOSAVE_KEY)!=0;
@@ -1875,7 +1884,12 @@ static void draw_menu(void)
             float hx=ox+option_label_width(ow)+172;
             button_label(0,tr("Avant et après les combats, et avant les changements de zone.",
                 "Before and after combat, and before changing areas."),(SDL_FRect){hx,row,ox+ow-hx,42},false,MUTED);
-            row+=47;
+            row+=43;
+            option_row(ox,row,ow,tr("Dossier des sauvegardes","Save directory"),true);
+            option_button((SDL_FRect){ox+option_label_width(ow),row+3,155,36},448,tr("Modifier…","Change…"),false,!tig_net_is_active());
+            button_label(0,*modern_save_directory_get()?tr("Personnalisé","Custom"):tr("Dossier du jeu","Game folder"),
+                (SDL_FRect){hx,row,ox+ow-hx,42},false,MUTED);
+            row+=43;
             option_section(ox,row+6,ow,tr("Compagnons","Companions"));
             row+=44;
             for(int i=0;i<2;i++){
@@ -1889,7 +1903,7 @@ static void draw_menu(void)
                     tr("Ignore la limite de Charisme du groupe.","Ignores the party’s Charisma limit.");
                 float hx=ox+option_label_width(ow)+172;
                 button_label(0,help,(SDL_FRect){hx,row,ox+ow-hx,42},false,MUTED);
-                row+=47;
+                row+=43;
             }
         }
     } else {
@@ -2205,8 +2219,13 @@ static bool world_zoom_event(SDL_Event* event)
 void modern_ui_menu_tick(void)
 {
     world_zoom_sync();
+    save_directory_tick();
     pad_ui_tick();
     if (!enabled) return;
+    if(save_directory_open) {
+        if(pending_action>=0){int action=pending_action;pending_action=-1;save_directory_action(action);}
+        return;
+    }
     if(mainmenu_ui_is_active() && mainmenu_ui_window_type_get()==MM_WINDOW_SHOP) {
         in_game=true;panels_tick();
         if(pending_action>=0) {int action=pending_action;pending_action=-1;panels_action(action);}
@@ -2240,6 +2259,10 @@ void modern_ui_menu_tick(void)
     if (native_menu() && !confirming_menu && tutorial_menu_tick(type)) return;
     if (!native_menu() || pending_action<400 || pending_action>699) return;
     int action=pending_action;pending_action=-1;
+    if(type==MM_WINDOW_OPTIONS && action==448) {
+        save_directory_open=true;save_directory_phase=0;button_count=0;
+        pressed_action=-1;click_captured=false;modern_pad_barrier(&gamepad);return;
+    }
     if(type==MM_WINDOW_OPTIONS && action>=430 && action<446) {
         if(options_tab>=0 && !modern_graphics.deadline)modern_options_adjust((action-430)/2,action%2?1:-1);
         return;
@@ -2319,6 +2342,7 @@ void modern_ui_menu_tick(void)
 #include "modern_combat.inc"
 #include "modern_party.inc"
 #include "modern_gamepad_ui.inc"
+#include "modern_save_directory_ui.inc"
 
 /* Stable-size maintenance controls for the character currently controlled. */
 static int maintained_ids[32],maintained_spells[32],maintained_count,maintained_page;
@@ -2564,6 +2588,7 @@ static void render_overlay(SDL_Renderer* target)
         hud_panel(box);content.y=box.y+8;content.h=box.h-16;
         menu_paragraph(button_overflow_hint,content,0,GOLD);
     }
+    if(save_directory_open)save_directory_draw();
     pad_draw();
     SDL_SetRenderDrawBlendMode(renderer,old_blend);
     SDL_SetRenderLogicalPresentation(renderer,old_w,old_h,old_mode);
@@ -2747,6 +2772,7 @@ static bool handle_binding_event(SDL_Event* event)
 
 static bool handle_ui_event(SDL_Event* event)
 {
+    if(save_directory_open && save_directory_event(event))return true;
     if(album.pages) return credit_event(event);
     if(portrait_editor.active){
         int pw,ph;SDL_GetWindowSize(window,&pw,&ph);
@@ -3259,6 +3285,7 @@ void modern_ui_message(const char* text)
 
 void modern_ui_exit(void)
 {
+    save_directory_shutdown();
     modern_pad_exit(&gamepad);
     modern_health_reset();
     tutorial_exit();

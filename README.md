@@ -249,7 +249,14 @@ its native fonts.
 | `modern-ui/keys.ini` | Keyboard and inventory sorting bindings |
 | `modern-ui/notebook-*.txt` | Favorites, tracked quests and map notes per character |
 | `arcanum.cfg` | Engine and game settings |
-| `modules/<module>/Save/` | Saved games |
+| `modern-ui/save-directory.txt` | Selected save directory |
+| `modules/<module>/Save/` | Default save directory for each campaign |
+
+In **Options > Game > Save directory**, choose where Renaissance stores manual
+saves and autosaves. You can move existing saves or leave them in their current
+folder. Each campaign has its own subfolder. Choose **Default location** to
+return to the game's save folders. If filenames conflict, the move stops and
+the original saves stay available.
 
 Autosaves run when the game permits saving; dialogue, menus and some transitions
 can defer or skip them. Notebook files are independent of saves: loading an

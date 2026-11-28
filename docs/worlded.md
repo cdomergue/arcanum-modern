@@ -62,6 +62,11 @@ from the object library into the scene. Select unwanted scenery and delete it
 before building over it. Leave the doorway clear and check the entrance in game
 with companions as well as the player.
 
+Use **List** beside the Object Library search box for a compact column of
+thumbnails and names. Click it again to return to the grid. Both views support
+dragging objects into the scene. Select one persistent object and click its GUID
+in the status bar to copy the identifier for `rules/map.patch`.
+
 The wall library includes the
 structures, faces and variants in your installation. Selecting a wall in the
 scene locates its library entry.

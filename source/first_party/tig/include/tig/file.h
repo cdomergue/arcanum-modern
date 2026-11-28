@@ -21,6 +21,11 @@ extern "C" {
 
 typedef struct TigFile TigFile;
 
+/* Optional logical-to-physical path mapping. False rejects the operation;
+ * mappings must never silently fall back to a different write destination. */
+typedef bool (*TigFilePathRedirector)(const char* path, char* out, size_t capacity);
+void tig_file_set_path_redirector(TigFilePathRedirector redirector);
+
 typedef struct TigFileInfo {
     char path[TIG_MAX_PATH];
     unsigned int attributes;

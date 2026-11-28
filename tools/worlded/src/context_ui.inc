@@ -64,6 +64,7 @@
         for(const auto& field:object.fields){auto node=new QTreeWidgetItem(properties,{utf8(field.name),utf8(object_field_text(field))});
             if(field.name=="SCRIPTS_IDX")for(const auto& entry:field.elements)if(entry.data.size()==12 && word(entry.data,8)){auto child=new QTreeWidgetItem(node,{entry.index<std::size(attachmentNames)?QString(attachmentNames[entry.index]):QString::number(entry.index),QString::number(word(entry.data,8))});child->setData(0,Qt::UserRole,word(entry.data,8));node->setExpanded(true);}}
         if(!reference){QSignalBlocker block(peopleList);peopleList->setCurrentRow(index);inspectorTabs->setCurrentWidget(peopleList);}
+        showGuid(object.id);
         placementControls->setEnabled(false);statusBar()->showMessage("Character inspected · double-click a script in properties to open it.");
     }
     void selectScript(int index,bool center) {

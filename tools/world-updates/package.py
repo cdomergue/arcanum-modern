@@ -5,6 +5,7 @@ Installation publishes the registry last and retains earlier package revisions.
 It never opens or modifies personal saves; the engine backs up the selected save
 before applying a package. See FORMAT.md and docs/world-updates.md.
 """
+from typing import NamedTuple
 import argparse
 import hashlib
 import json
@@ -26,6 +27,11 @@ FIELDS = {'DESCRIPTION','NAME','SOUND_EFFECT','CRITTER_DESCRIPTION_UNKNOWN',
           'PORTAL_LOCK_DIFFICULTY','PORTAL_KEY_ID','CONTAINER_LOCK_DIFFICULTY','CONTAINER_KEY_ID'}
 ZERO = '0'*64
 MAX_BYTES = 64*1024*1024
+MAX_DEPENDENCIES = 64
+MAX_RESOURCES = 4096
+MAX_OPERATIONS = 8192
+FLAG_BITS = {'OFF': 0x2, 'DONTDRAW': 0x100, 'NO_BLOCK': 0x400, 'CLICK_THROUGH': 0x800}
+GLOBAL_LIMITS = {'global_var': 2000, 'global_flag': 3200, 'quest_state': 2000}
 
 
 def integer(value, bits=32):
@@ -106,14 +112,13 @@ def encode_operation(op, revision):
                 raise ValueError('Cross-sector movement requires a separate explicit migration')
             if values[1]>0xffffffff or values[2]>0xffffffff: raise ValueError('Offsets must be signed32 bit patterns')
     if kind==3 and field not in FIELDS: raise ValueError(f'Field is not migration-safe: {field}')
-    if kind==4 and (not mask or mask&~0xd02): raise ValueError('Unsafe flag mask')
+    if kind==4 and (not mask or mask&~sum(FLAG_BITS.values())): raise ValueError('Unsafe flag mask')
     if kind==8 and typ!=3: raise ValueError('Only scenery can be hidden')
     if kind in (5,6,7) and index >= (256 if kind==6 else 4096): raise ValueError('Cell outside sector')
     if kind==7 and (before[0]>1 or after[0]>1): raise ValueError('Blocking values must be 0/1')
     if kind==9:
         if policy: raise ValueError('Global state conversions must be conditional')
-        limits={'global_var':2000,'global_flag':3200,'quest_state':2000}
-        if field not in limits or index>=limits[field]: raise ValueError('Invalid global state target')
+        if field not in GLOBAL_LIMITS or index>=GLOBAL_LIMITS[field]: raise ValueError('Invalid global state target')
         if field=='global_flag' and (before[0]>1 or after[0]>1): raise ValueError('Flags must be boolean')
         if field=='quest_state' and (index<1000 or max(before[0],after[0])>6 or (before[0]>=4 and before[0]!=after[0])):
             raise ValueError('Quest conversion would reset a terminal choice')
@@ -131,14 +136,14 @@ def compile_manifest(manifest, resource_root):
     if not revision or not minimum<=1<=maximum: raise ValueError('Incompatible package revision/ABI')
     out=b'RWPKG01\0'+struct.pack('<I',1)+string(identity,64)+string(manifest['version'],32)+struct.pack('<III',revision,minimum,maximum)+string(module,64)
     requires=manifest.get('requires',[])
-    if len(requires)>64: raise ValueError('Too many dependencies')
+    if len(requires)>MAX_DEPENDENCIES: raise ValueError('Too many dependencies')
     out+=struct.pack('<I',len(requires)); seen=set()
     for dep in requires:
         key=identifier(dep['package_id']); relative(key); version=integer(dep['min_revision'])
         if key==identity or key in seen or not version: raise ValueError('Invalid or duplicate dependency')
         seen.add(key);out+=string(key,64)+struct.pack('<I',version)
     resources=manifest.get('resources',[])
-    if len(resources)>4096: raise ValueError('Too many resources')
+    if len(resources)>MAX_RESOURCES: raise ValueError('Too many resources')
     out+=struct.pack('<I',len(resources)); paths=set()
     for resource in resources:
         path=relative(resource['path'])
@@ -147,7 +152,7 @@ def compile_manifest(manifest, resource_root):
         if actual!=digest(resource['sha256']): raise ValueError(f'Resource digest mismatch: {path}')
         out+=string(path,260)+actual
     operations=manifest.get('operations',[])
-    if len(operations)>8192: raise ValueError('Too many operations')
+    if len(operations)>MAX_OPERATIONS: raise ValueError('Too many operations')
     out+=struct.pack('<I',len(operations));seen=set();last_revision=0
     for op in operations:
         if op['id'] in seen: raise ValueError('Duplicate operation ID')
@@ -197,11 +202,19 @@ def registry_read(root, name="index.mes"):
     return result
 
 
+def registered_manifest(root, entry):
+    manifest, _ = load_package(root / entry)
+    identity, revision = entry.split('/')
+    if manifest['package_id'] != identity or int(manifest['revision']) != int(revision):
+        raise ValueError(f'Registry entry does not match package: {entry}')
+    return manifest
+
+
 def validate_upgrade(old,new):
     if new['module'].casefold()!=old['module'].casefold() or int(new['revision'])<int(old['revision']): raise ValueError('Package downgrade/module change refused')
-    old_ops={op['id']:encode_operation(op,int(old['revision'])) for op in old['operations']}
-    new_ops={op['id']:encode_operation(op,int(new['revision'])) for op in new['operations']}
-    if any(int(op['revision'])<=int(old['revision']) and op['id'] not in old_ops for op in new['operations']): raise ValueError('New operation inserted into published history')
+    old_ops={op['id']:encode_operation(op,int(old['revision'])) for op in old.get('operations', [])}
+    new_ops={op['id']:encode_operation(op,int(new['revision'])) for op in new.get('operations', [])}
+    if any(int(op['revision'])<=int(old['revision']) and op['id'] not in old_ops for op in new.get('operations', [])): raise ValueError('New operation inserted into published history')
     if any(new_ops.get(key)!=value for key,value in old_ops.items()): raise ValueError('Published operation changed or removed')
     old_assets={r['path']:r['sha256'] for r in old.get('resources',[])};new_assets={r['path']:r['sha256'] for r in new.get('resources',[])}
     if any(new_assets.get(key)!=value for key,value in old_assets.items()): raise ValueError('Published resource changed or removed')
@@ -209,12 +222,12 @@ def validate_upgrade(old,new):
 
 def operations_overlap(a,b):
     if a['kind']=='global' or b['kind']=='global':
-        return a['kind']==b['kind'] and a.get('field')==b.get('field') and a.get('index',0)==b.get('index',0)
+        return a['kind']==b['kind'] and a.get('field')==b.get('field') and int(a.get('index',0))==int(b.get('index',0))
     if a.get('map')!=b.get('map') or int(a.get('sector',0))!=int(b.get('sector',0)):return False
     cells={'set_ground','set_roof','set_block'}
-    if a['kind'] in cells or b['kind'] in cells:return a['kind']==b['kind'] and a.get('index',0)==b.get('index',0)
+    if a['kind'] in cells or b['kind'] in cells:return a['kind']==b['kind'] and int(a.get('index',0))==int(b.get('index',0))
     x,y=a.get('selector',{}),b.get('selector',{})
-    same=(x.get('guid') and x.get('guid')==y.get('guid')) or (x.get('kind')==y.get('kind')=='static' and x.get('ordinal',0)==y.get('ordinal',0) and x.get('base_sha256')==y.get('base_sha256'))
+    same=(x.get('guid') and x.get('guid')==y.get('guid')) or (x.get('kind')==y.get('kind')=='static' and int(x.get('ordinal',0))==int(y.get('ordinal',0)) and x.get('base_sha256')==y.get('base_sha256'))
     if not same:return False
     if 'add_object' in (a['kind'],b['kind']):return True
     if a['kind']==b['kind']=='set_field':return a.get('field')==b.get('field')
@@ -224,32 +237,6 @@ def operations_overlap(a,b):
 
 
 def validate_composition(entries):
-    def needs(key,other):
-        return any(dep['package_id']==other or needs(dep['package_id'],other) for dep in entries[key].get('requires',[]))
-    values=list(entries.values())
-    for i,a in enumerate(values):
-        for b in values[:i]:
-            if a['module'].casefold()==b['module'].casefold() and not needs(a['package_id'],b['package_id']) and not needs(b['package_id'],a['package_id']):
-                if any(operations_overlap(x,y) for x in a['operations'] for y in b['operations']):raise ValueError('Overlapping operations require an explicit dependency')
-            for x in a.get('resources',[]):
-                if x['path'].startswith('objects/'):continue
-                for y in b.get('resources',[]):
-                    if x['path']==y['path'] and x['sha256']!=y['sha256']:raise ValueError('Conflicting package resources')
-                    left=re.match(r'(proto|scr|dlg)/(0*[0-9]+)',x['path']);right=re.match(r'(proto|scr|dlg)/(0*[0-9]+)',y['path'])
-                    if left and right and left[1]==right[1] and int(left[2])==int(right[2]) and x['path']!=y['path']:raise ValueError('Conflicting resource numeric IDs')
-
-
-def install_package(package, game):
-    package=Path(package).resolve();game=Path(game).resolve();manifest,runtime=load_package(package)
-    if not game.is_dir() or not ((game/'arcanum1.dat').exists() or (game/'modules').is_dir()): raise ValueError('Choose an Arcanum installation')
-    root=game/'ArcanumModern/world-updates'
-    if root.exists() and root.resolve()!=root: raise ValueError('Redirected installation directory')
-    root.mkdir(parents=True,exist_ok=True);registry=registry_read(root);bundled=registry_read(root,'bundled.mes');identity=manifest['package_id'];revision=int(manifest['revision']);target=root/identity/str(revision)
-    if identity in registry or identity in bundled:
-        old,_=load_package(root/(registry.get(identity) or bundled[identity]));validate_upgrade(old,manifest)
-    proposed=dict(registry);proposed[identity]=f'{identity}/{revision}'
-    effective=dict(bundled);effective.update(proposed)
-    entries={key:(manifest if key==identity else load_package(root/value)[0]) for key,value in effective.items()}
     visiting=set();visited=set()
     def visit(key):
         if key in visiting: raise ValueError('Package dependency cycle')
@@ -261,11 +248,82 @@ def install_package(package, game):
             visit(dep['package_id'])
         visiting.remove(key);visited.add(key)
     for key in entries:visit(key)
+    def needs(key,other):
+        return any(dep['package_id']==other or needs(dep['package_id'],other) for dep in entries[key].get('requires',[]))
+    values=list(entries.values())
+    for i,a in enumerate(values):
+        for b in values[:i]:
+            if a['module'].casefold()==b['module'].casefold() and not needs(a['package_id'],b['package_id']) and not needs(b['package_id'],a['package_id']):
+                for x in a.get('operations', []):
+                    for y in b.get('operations', []):
+                        if operations_overlap(x, y):
+                            raise ValueError(f"Overlapping operations require an explicit dependency: {a['package_id']}/{x['id']} and {b['package_id']}/{y['id']}")
+            for x in a.get('resources',[]):
+                if x['path'].startswith('objects/'):continue
+                for y in b.get('resources',[]):
+                    if x['path']==y['path'] and x['sha256']!=y['sha256']:raise ValueError('Conflicting package resources')
+                    left=re.match(r'(proto|scr|dlg)/(0*[0-9]+)',x['path']);right=re.match(r'(proto|scr|dlg)/(0*[0-9]+)',y['path'])
+                    if left and right and left[1]==right[1] and int(left[2])==int(right[2]) and x['path']!=y['path']:raise ValueError('Conflicting resource numeric IDs')
+
+
+def registry_root(game):
+    game = Path(game).resolve()
+    if not game.is_dir() or not ((game/'arcanum1.dat').exists() or (game/'modules').is_dir()): raise ValueError('Choose an Arcanum installation')
+    root=game/'ArcanumModern/world-updates'
+    if root.resolve()!=root: raise ValueError('Redirected installation directory')
+    return root
+
+
+class InstallPlan(NamedTuple):
+    root: Path
+    target: Path
+    manifest: dict
+    runtime: bytes
+    registry: dict
+    proposed: dict
+    entries: dict
+    previous: str
+
+
+def preflight_install(package, game):
+    manifest, runtime = load_package(package)
+    root = registry_root(game)
+    registry = registry_read(root)
+    bundled = registry_read(root, 'bundled.mes')
+    identity = manifest['package_id']
+    revision = int(manifest['revision'])
+    target = root / identity / str(revision)
+    if target.resolve() != target:
+        raise ValueError('Redirected package destination')
+    previous = registry.get(identity) or bundled.get(identity, "")
+    if previous:
+        old = registered_manifest(root, previous)
+        validate_upgrade(old, manifest)
+    proposed=dict(registry);proposed[identity]=f'{identity}/{revision}'
+    effective=dict(bundled);effective.update(proposed)
+    entries={key:(manifest if key==identity else registered_manifest(root, value)) for key,value in effective.items()}
     validate_composition(entries)
     if target.exists():
         _,existing=load_package(target)
         if existing!=runtime: raise ValueError('A published revision is immutable')
-        if registry.get(identity)==proposed[identity]: return target
+    return InstallPlan(root, target, manifest, runtime, registry, proposed, entries, previous)
+
+
+def install_package(package, game, *, expected_runtime=None, progress=None):
+    package = Path(package).resolve()
+    if progress:
+        progress('Checking package, upgrade history and dependencies…')
+    plan = preflight_install(package, game)
+    root, target, manifest, runtime = plan.root, plan.target, plan.manifest, plan.runtime
+    registry, proposed = plan.registry, plan.proposed
+    if expected_runtime is not None and runtime != expected_runtime:
+        raise ValueError('Package changed since preflight')
+    identity = manifest['package_id']
+    revision = int(manifest['revision'])
+    if target.exists() and registry.get(identity) == proposed[identity]:
+        return target
+    if progress:
+        progress('Backing up the current registry and staging package files…')
     backup=root/'backups'/(time.strftime('%Y%m%d-%H%M%S',time.gmtime())+'-'+uuid.uuid4().hex[:8]);backup.mkdir(parents=True)
     if (root/'index.mes').exists():shutil.copy2(root/'index.mes',backup/'index.mes')
     if (root/'bundled.mes').exists():shutil.copy2(root/'bundled.mes',backup/'bundled.mes')
@@ -276,9 +334,14 @@ def install_package(package, game):
         try:
             for resource in manifest.get('resources',[]):
                 file=stage/resource['path'];file.parent.mkdir(parents=True,exist_ok=True);shutil.copy2(resource_file(package,resource['path']),file)
-            shutil.copy2(package/'manifest.json',stage/'manifest.json');(stage/'runtime.rwp').write_bytes(runtime);os.replace(stage,target)
+            shutil.copy2(package/'manifest.json',stage/'manifest.json')
+            (stage/'runtime.rwp').write_bytes(runtime)
+            load_package(stage)
+            os.replace(stage,target)
         finally:
             if stage.exists():shutil.rmtree(stage)
+    if progress:
+        progress('Publishing the package registry…')
     text=''.join('{'+str(i)+'}{'+value+'}\n' for i,(_,value) in enumerate(sorted(proposed.items()),1))
     temporary=root/('index-'+uuid.uuid4().hex+'.tmp');temporary.write_text(text,encoding='utf-8');os.replace(temporary,root/'index.mes')
     with (root/'install.log').open('a',encoding='utf-8') as log:log.write(f'{time.strftime("%Y-%m-%dT%H:%M:%SZ",time.gmtime())} installed {identity} revision {revision}; previous registry: {backup}\n')

@@ -87,7 +87,8 @@ jobs:
           python3 tests/test_linux_package.py
           python3 tests/test_house_catalog.py
           ./build.sh
-          cmake --build build/linux-x64 --target check-name-input check-gamepad
+          cmake --build build/linux-x64 --target check-name-input check-gamepad check-save-directory
+          (cd "$(mktemp -d)" && "$GITHUB_WORKSPACE/build/linux-x64/check-save-directory")
           build/linux-x64/check-name-input
           build/linux-x64/check-gamepad
           python3 tools/package-linux.py --exe build/linux-x64/arcanum-ce --build-dir build/linux-x64
@@ -136,7 +137,7 @@ jobs:
           docker run --rm \
             --mount "type=bind,source=$PWD,target=/work" --workdir /work \
             -e LLVM_MINGW=/opt/llvm-mingw \
-            mstorsjo/llvm-mingw:latest cmake --build build/windows-x64 --target check-utf8-files check-name-input check-gamepad worlded-native-inventory
+            mstorsjo/llvm-mingw:latest cmake --build build/windows-x64 --target check-utf8-files check-name-input check-gamepad check-save-directory worlded-native-inventory
       - name: Build setup and verify ZIP
         run: |
           sudo apt-get update
@@ -156,6 +157,7 @@ jobs:
           path: |
             build/windows-x64/check-utf8-files.exe
             build/windows-x64/check-name-input.exe
+            build/windows-x64/check-save-directory.exe
             build/windows-x64/check-gamepad.exe
             build/launcher/launcher-tests.exe
           if-no-files-found: error
@@ -206,6 +208,10 @@ jobs:
       - name: Package editor and offline tutorial
         shell: pwsh
         run: |
+          python tests/test_world_updates.py
+          if ($LASTEXITCODE) { throw 'World-update package tests failed' }
+          python tests/test_world_update_gui.py
+          if ($LASTEXITCODE) { throw 'World-update GUI tests failed' }
           python tests/test_worlded_windows_package.py
           if ($LASTEXITCODE) { throw 'WorldED packaging tests failed' }
           $runtimeDlls = @(Get-ChildItem "$env:VCPKG_INSTALLATION_ROOT/installed/x64-windows/bin" -Filter '*.dll')
@@ -271,6 +277,16 @@ jobs:
         run: |
           ./checks/windows-x64/check-name-input.exe
           if ($LASTEXITCODE -ne 0) { throw "Name input test failed: $LASTEXITCODE" }
+      - name: Test save directory migration on Windows
+        shell: pwsh
+        run: |
+          $check = (Resolve-Path ./checks/windows-x64/check-save-directory.exe).Path
+          $fixture = New-Item -ItemType Directory -Path "$env:RUNNER_TEMP/save-migration"
+          Push-Location $fixture
+          try {
+            & $check
+            if ($LASTEXITCODE) { throw 'Save migration test failed' }
+          } finally { Pop-Location }
       - name: Test native gamepad input on Windows
         shell: pwsh
         run: |
@@ -299,7 +315,8 @@ jobs:
       - run: bash ./build-macos.sh
       - name: Test character and save names
         run: |
-          cmake --build build/macos-arm64 --target check-name-input check-gamepad
+          cmake --build build/macos-arm64 --target check-name-input check-gamepad check-save-directory
+          (cd "$(mktemp -d)" && "$GITHUB_WORKSPACE/build/macos-arm64/check-save-directory")
           build/macos-arm64/check-name-input
           build/macos-arm64/check-gamepad
       - name: Check native map preparation

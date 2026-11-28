@@ -23,7 +23,10 @@ FILE* compat_fopen(const char* path, const char* mode)
 void compat_windows_path_to_native(char* path)
 {
 #ifdef _WIN32
-    (void)path;
+    /* SDL folder paths may use '/'; native enumeration splits on '\\'. */
+    for (char* pch = path; *pch != '\0'; pch++) {
+        if (*pch == '/') *pch = '\\';
+    }
 #else
     char* pch = path;
     while (*pch != '\0') {

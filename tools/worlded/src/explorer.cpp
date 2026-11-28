@@ -124,6 +124,7 @@ public:
     QString savedPath,draftName;
     QTabBar* zoneTabs=new QTabBar;
     QLabel* zoneState=new QLabel;
+    QToolButton* guidStatus = new QToolButton;
     QLabel* workspaceState=new QLabel;
     QListWidget* changesList=new QListWidget;
     QSplitter* zoneViews=new QSplitter;
@@ -181,6 +182,7 @@ public:
     std::vector<std::pair<QPushButton*,QPoint>> neighborButtons;
     QTabWidget* libraryTabs = new QTabWidget;
     ObjectPalette* objectPalette = new ObjectPalette;
+    QToolButton* listViewButton = new QToolButton;
     QLineEdit* paletteSearch = new QLineEdit;
     QComboBox* paletteCategory = new QComboBox;
     std::vector<GameObject> paletteObjects;
@@ -271,7 +273,7 @@ public:
         exportHouse->setText("Export a copy of the zone…");
         connect(copyAction,&QAction::triggered,this,[this]{copySelection(referenceFocused);});
         connect(pasteAction,&QAction::triggered,this,[this]{beginPaste();});
-        sideAction->setCheckable(true);connect(sideAction,&QAction::toggled,this,[this](bool on){if(on){cacheDraft();if(referenceDraft==UINT64_MAX){for(auto key:draftOrder)if(key!=activeDraft){referenceDraft=key;break;}if(referenceDraft==UINT64_MAX){openBeside();return;}}renderReference();}referencePanel->setVisible(on);});
+        sideAction->setCheckable(true);connect(sideAction,&QAction::toggled,this,[this](bool on){if(on){cacheDraft();if(referenceDraft==UINT64_MAX){for(auto key:draftOrder)if(key!=activeDraft){referenceDraft=key;break;}if(referenceDraft==UINT64_MAX){openBeside();return;}}renderReference();}referencePanel->setVisible(on);updateCopyActions();});
         exportHouse->setEnabled(false); returnHouse->setEnabled(false); undoHouse->setEnabled(false); redoHouse->setEnabled(false);
         fileMenu->addAction("Quit", QKeySequence::Quit, this, &QWidget::close);
         auto toolbar = addToolBar("Project and view"); toolbar->setMovable(false);
@@ -307,7 +309,7 @@ public:
         canvas->feedback=[this](const QString& message){statusBar()->showMessage(message);};
         canvas->deleteObjects=[this]{deleteSelection();}; canvas->duplicateObjects=[this]{duplicateSelection();};
         canvas->undoEdit=[this]{history(false);}; canvas->redoEdit=[this]{history(true);};
-        canvas->copyObjects=[this]{copySelection(false);};canvas->pasteObjects=[this]{beginPaste();};canvas->placeSelection=[this](QPoint tile){return pasteAt(tile);};canvas->focused=[this]{referenceFocused=false;};
+        canvas->copyObjects=[this]{copySelection(false);};canvas->pasteObjects=[this]{beginPaste();};canvas->placeSelection=[this](QPoint tile){return pasteAt(tile);};canvas->focused=[this]{referenceFocused=false;updateCopyActions();};
         referenceCanvas->setSelectionOnly(true);referenceCanvas->copyObjects=[this]{copySelection(true);};referenceCanvas->focused=[this]{referenceFocused=true;updateCopyActions();};
         connect(referenceScene,&QGraphicsScene::selectionChanged,this,[this]{referenceState->setText(QString("Reference · %1 objects selected · no changes here").arg(referenceScene->selectedItems().size()));updateCopyActions();referenceCanvas->viewport()->update();});
         objectsList->installEventFilter(this);
@@ -375,7 +377,14 @@ public:
         browserLayout->addWidget(resources); browserLayout->addWidget(countLabel);
         auto palettePanel=new QWidget; auto paletteLayout=new QVBoxLayout(palettePanel);
         auto paletteTitle=new QLabel("OBJECT LIBRARY"); paletteTitle->setObjectName("sectionTitle"); paletteLayout->addWidget(paletteTitle);
-        paletteSearch->setPlaceholderText("Search objects…"); paletteSearch->setClearButtonEnabled(true); paletteLayout->addWidget(paletteSearch);
+        paletteSearch->setPlaceholderText("Search objects…"); paletteSearch->setClearButtonEnabled(true); auto searchRow = new QHBoxLayout;
+        searchRow->addWidget(paletteSearch,1);
+        listViewButton->setText("List");
+        listViewButton->setToolTip("Use compact list view");
+        listViewButton->setCheckable(true);
+        searchRow->addWidget(listViewButton);
+        paletteLayout->addLayout(searchRow);
+        connect(listViewButton,&QToolButton::toggled,objectPalette,&ObjectPalette::setListView);
         paletteCategory->addItem("All categories",-1); paletteCategory->addItem("Walls",0); paletteCategory->addItem("Doors",1); paletteCategory->addItem("Containers",2); paletteCategory->addItem("Scenery",3); paletteCategory->addItem("Ground",100);
         for(const auto& entry : {std::pair{"Projectiles",4},{"Weapons",5},{"Ammunition",6},{"Armor",7},{"Currency",8},{"Food",9},{"Scrolls",10},{"Keys",11},{"Key rings",12},{"Written items",13},{"Miscellaneous items",14},{"Player characters",15},{"Characters and creatures",16},{"Traps",17}}) paletteCategory->addItem(entry.first,entry.second);
         paletteLayout->addWidget(paletteCategory); paletteLayout->addWidget(objectPalette,1); paletteLayout->addWidget(paletteCount);
@@ -442,7 +451,7 @@ public:
         auto copyRow=new QHBoxLayout;auto copyReference=new QPushButton("Copy selection");copyRow->addWidget(copyReference);copyRow->addWidget(copyFloor);referenceLayout->addLayout(copyRow);
         connect(copyReference,&QPushButton::clicked,this,[this]{copySelection(true);});referenceState->setWordWrap(true);referenceLayout->addWidget(referenceState);
         zoneViews->addWidget(referencePanel);zoneViews->setStretchFactor(0,1);zoneViews->setStretchFactor(1,1);referencePanel->hide();centerLayout->addWidget(zoneViews,1);
-        connect(preview,&QStackedWidget::currentChanged,this,[this]{worldControls->setVisible(preview->currentWidget()==worldView);});
+        connect(preview,&QStackedWidget::currentChanged,this,[this]{worldControls->setVisible(preview->currentWidget()==worldView);updateGuidStatus();});
         auto controls = new QHBoxLayout(animationControls); controls->setContentsMargins(0,0,0,0);
         controls->addWidget(play); controls->addWidget(new QLabel("Frame")); controls->addWidget(frame);
         controls->addWidget(new QLabel("Direction")); controls->addWidget(rotation);
@@ -497,6 +506,14 @@ public:
         splitter->addWidget(inspector); splitter->setSizes({270,1110,300}); splitter->setStretchFactor(1,1);
         setCentralWidget(splitter);
         statusBar()->showMessage("Read only · Choose the game folder or a DAT archive");
+        guidStatus->setAutoRaise(true);
+        guidStatus->setToolTip("Copy selected object GUID to clipboard");
+        guidStatus->setAccessibleName("Copy selected object GUID");
+        statusBar()->addPermanentWidget(guidStatus);
+        guidStatus->hide();
+        connect(guidStatus,&QToolButton::clicked,this,[this] {
+            QApplication::clipboard()->setText(guidStatus->property("guid").toString());
+        });
         statusBar()->addPermanentWidget(workspaceState);workspaceState->setText("No zone open");
         connect(search, &QLineEdit::textChanged, this, [this](const QString& value){ filter.search = value; filter.refresh(); updateCount(); });
         connect(category, &QComboBox::currentIndexChanged, this, [this]{ filter.extension = category->currentData().toString(); filter.refresh(); updateCount(); });
@@ -630,7 +647,14 @@ public:
                 }
                 if (!objects.empty()) {
                     objectsList->setCurrentRow(0);
-                    try { auto sprite = assets->sprite(unsigned(effectiveObjects[0].number("CURRENT_AID", effectiveObjects[0].number("AID")))); scene->addPixmap(sprite.pixels); }
+                    try {
+                        auto sprite=assets->sprite(unsigned(effectiveObjects[0].number("CURRENT_AID",effectiveObjects[0].number("AID"))));
+                        auto item=scene->addPixmap(sprite.pixels);
+                        item->setData(0,0);
+                        item->setFlag(QGraphicsItem::ItemIsSelectable);
+                        objectItems.push_back(item);
+                        item->setSelected(true);
+                    }
                     catch (const std::exception& e) { previewStatus->setText(utf8(e.what())); }
                 }
                 canvas->fit();
@@ -647,7 +671,27 @@ public:
                 previewStatus->setText("Source text · Read only");
             }
         } catch (const std::exception& e) { error(utf8(e.what())); }
+        updateGuidStatus();
         refreshWorkspace();
+    }
+    void showGuid(const std::string& id) {
+        QString guid;
+        if (id.size()==36 && id.compare(0,4,"0200")==0) {
+            auto hex=QString::fromStdString(id.substr(4)).toUpper();
+            guid="G_"+hex.left(8)+"-"+hex.mid(8,4)+"-"+hex.mid(12,4)+"-"+hex.mid(16,4)+"-"+hex.mid(20);
+        }
+        guidStatus->setProperty("guid",guid);
+        guidStatus->setText("Selected Object GUID: "+guid);
+        guidStatus->setVisible(!guid.isEmpty());
+    }
+    void updateGuidStatus() {
+        bool reference=referenceFocused && !referencePanel->isHidden() && worldDrafts.count(referenceDraft);
+        const auto& source=reference ? worldDrafts.at(referenceDraft)->building.objects : objects;
+        auto selected=(reference ? referenceScene : scene)->selectedItems();
+        int index=-1;
+        if ((reference || preview->currentWidget()==canvas) && selected.size()==1 && selected.front()->data(0).isValid())
+            index=selected.front()->data(0).toInt();
+        showGuid(index>=0 && index<int(source.size()) ? source[index].id : std::string{});
     }
     bool editing() const { return showingBuilding && building && !construction.isActive(); }
     std::set<std::string> selectedIds() const {

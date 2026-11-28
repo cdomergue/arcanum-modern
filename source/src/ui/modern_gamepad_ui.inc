@@ -38,6 +38,7 @@ static int pad_screen(void)
     if(album.pages)screen=301;
     if(portrait_editor.active)screen=302;
     if(intgame_mode_get()==INTGAME_MODE_QUANTITY)screen=303;
+    if(save_directory_open)screen=304+save_directory_phase;
     return screen;
 }
 
@@ -123,7 +124,7 @@ static bool pad_graphics(void)
 
 static bool pad_options(void)
 {
-    return mainmenu_ui_is_active() && mainmenu_ui_window_type_get()==MM_WINDOW_OPTIONS;
+    return !save_directory_open && mainmenu_ui_is_active() && mainmenu_ui_window_type_get()==MM_WINDOW_OPTIONS;
 }
 
 static bool pad_sheet(void)
@@ -314,6 +315,7 @@ static void pad_activate_focus(bool secondary)
 
 static void pad_cancel(void)
 {
+    if(save_directory_open){save_directory_cancel();return;}
     modern_pad_log("cancel",pad_screen(),intgame_mode_get());
     if(pad_binding.type){pad_binding.type=HOTKEY_NONE;modern_pad_barrier(&gamepad);return;}
     if(pad_radial){pad_radial=false;pad_radial_slot=-1;modern_pad_barrier(&gamepad);return;}

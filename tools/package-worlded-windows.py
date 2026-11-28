@@ -20,7 +20,7 @@ HELPER = 'worlded-native-inventory.exe'
 MOVIES = ('avformat-62.dll', 'avcodec-62.dll', 'avutil-60.dll')
 REQUIRED = (*PROGRAMS, HELPER, *MOVIES, 'Qt6Core.dll', 'Qt6Gui.dll',
             'Qt6Widgets.dll', 'msvcp140.dll', 'vcruntime140.dll', 'vcruntime140_1.dll', 'platforms/qwindows.dll', 'platforms/qoffscreen.dll', 'worlded-tutorial.html',
-            'tools/world-updates/package.py', 'tools/world-updates/FORMAT.md',
+            'tools/world-updates/package.py', 'tools/world-updates/package_gui.py', 'tools/world-updates/FORMAT.md',
             'script-editor.html', 'docs/script-editor.md', 'docs/art-editor.md', 'docs/worlded-modding.md',
             'examples/scripts/49000_reward_chest.wscript', 'examples/scripts/49001_reward_keeper.wscript',
             'examples/scripts/49001_reward_keeper.wdlg', 'examples/scripts/reward_chest.native.txt',
@@ -160,7 +160,7 @@ def package(args):
         for path in sorted((ROOT/'docs').glob('*.md')):
             (stage/'docs').mkdir(exist_ok=True)
             shutil.copy2(path, stage/'docs'/path.name)
-        for path in (ROOT/'tools/world-updates/package.py', ROOT/'tools/world-updates/FORMAT.md',
+        for path in (ROOT/'tools/world-updates/package.py', ROOT/'tools/world-updates/package_gui.py', ROOT/'tools/world-updates/FORMAT.md',
                      ROOT/'tools/worlded/TERRAIN.md', ROOT/'tools/worlded/COVERAGE.md'):
             if path.is_file():
                 target = stage/path.relative_to(ROOT)

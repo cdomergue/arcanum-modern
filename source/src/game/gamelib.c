@@ -6,6 +6,7 @@
 #include "game/modern_progression.h"
 #include "game/modern_uap.h"
 #include "game/modern_autosave.h"
+#include "game/modern_save_directory.h"
 #include "game/gamelib.h"
 #include "ui/modern_ui.h"
 
@@ -333,6 +334,7 @@ bool gamelib_init(GameInitInfo* init_info)
     }
 
     settings_load(&settings);
+    if (!init_info->editor) modern_save_directory_init();
 
     settings_register(&settings, DIFFICULTY_KEY, "1", difficulty_changed);
     settings_register(&settings, MODERN_FOLLOWER_AUTO_PICKUP_KEY, "1", NULL);
@@ -692,6 +694,11 @@ bool gamelib_mod_load(const char* path)
     gamelib_mod_unload();
 
     if (!gamelib_load_module_data(path)) {
+        return false;
+    }
+    if (!gamelib_init_info.editor && !modern_save_directory_prepare(path)) {
+        gamelib_save_log("directory-unavailable", "module-load");
+        gamelib_unload_module_data();
         return false;
     }
 

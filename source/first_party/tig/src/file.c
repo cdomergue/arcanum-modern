@@ -18,6 +18,22 @@
 #define CACHE_DIR_NAME "TIGCache"
 #define COPY_BUFFER_SIZE 0x8000
 
+static TigFilePathRedirector tig_file_path_redirector;
+void tig_file_set_path_redirector(TigFilePathRedirector redirector)
+{
+    tig_file_path_redirector = redirector;
+}
+
+static bool tig_file_native_path(char out[TIG_MAX_PATH], const char* path)
+{
+    if (tig_file_path_redirector) {
+        if (!tig_file_path_redirector(path, out, TIG_MAX_PATH)) return false;
+    } else if (SDL_strlcpy(out, path, TIG_MAX_PATH) >= TIG_MAX_PATH) return false;
+    compat_windows_path_to_native(out);
+    compat_resolve_path(out);
+    return true;
+}
+
 #define TIG_FILE_DATABASE 0x01
 #define TIG_FILE_PLAIN 0x02
 #define TIG_FILE_DELETE_ON_CLOSE 0x04
@@ -2130,9 +2146,7 @@ bool tig_file_mkdir(const char* path)
 {
     char native_path[TIG_MAX_PATH];
 
-    strcpy(native_path, path);
-    compat_windows_path_to_native(native_path);
-    compat_resolve_path(native_path);
+    if (!tig_file_native_path(native_path, path)) { return false; }
 
     return tig_file_mkdir_native(native_path);
 }
@@ -2141,9 +2155,7 @@ bool tig_file_rmdir(const char* path)
 {
     char native_path[TIG_MAX_PATH];
 
-    strcpy(native_path, path);
-    compat_windows_path_to_native(native_path);
-    compat_resolve_path(native_path);
+    if (!tig_file_native_path(native_path, path)) { return false; }
 
     return tig_file_rmdir_native(native_path);
 }
@@ -2152,9 +2164,7 @@ bool tig_file_empty_directory(const char* path)
 {
     char native_path[TIG_MAX_PATH];
 
-    strcpy(native_path, path);
-    compat_windows_path_to_native(native_path);
-    compat_resolve_path(native_path);
+    if (!tig_file_native_path(native_path, path)) { return false; }
 
     return tig_file_empty_directory_native(native_path);
 }
@@ -2163,9 +2173,7 @@ bool tig_file_is_empty_directory(const char* path)
 {
     char native_path[TIG_MAX_PATH];
 
-    strcpy(native_path, path);
-    compat_windows_path_to_native(native_path);
-    compat_resolve_path(native_path);
+    if (!tig_file_native_path(native_path, path)) { return false; }
 
     return tig_file_is_empty_directory_native(native_path);
 }
@@ -2174,9 +2182,7 @@ bool tig_file_is_directory(const char* path)
 {
     char native_path[TIG_MAX_PATH];
 
-    strcpy(native_path, path);
-    compat_windows_path_to_native(native_path);
-    compat_resolve_path(native_path);
+    if (!tig_file_native_path(native_path, path)) { return false; }
 
     return tig_file_is_directory_native(native_path);
 }
@@ -2186,13 +2192,9 @@ bool tig_file_archive(const char* dst, const char* src)
     char native_dst[TIG_MAX_PATH];
     char native_src[TIG_MAX_PATH];
 
-    strcpy(native_dst, dst);
-    compat_windows_path_to_native(native_dst);
-    compat_resolve_path(native_dst);
+    if (!tig_file_native_path(native_dst, dst)) { return false; }
 
-    strcpy(native_src, src);
-    compat_windows_path_to_native(native_src);
-    compat_resolve_path(native_src);
+    if (!tig_file_native_path(native_src, src)) { return false; }
 
     return tig_file_archive_native(native_dst, native_src);
 }
@@ -2202,13 +2204,9 @@ bool tig_file_unarchive(const char* src, const char* dst)
     char native_src[TIG_MAX_PATH];
     char native_dst[TIG_MAX_PATH];
 
-    strcpy(native_src, src);
-    compat_windows_path_to_native(native_src);
-    compat_resolve_path(native_src);
+    if (!tig_file_native_path(native_src, src)) { return false; }
 
-    strcpy(native_dst, dst);
-    compat_windows_path_to_native(native_dst);
-    compat_resolve_path(native_dst);
+    if (!tig_file_native_path(native_dst, dst)) { return false; }
 
     return tig_file_unarchive_native(native_src, native_dst);
 }
@@ -2239,9 +2237,7 @@ int tig_file_mkdir_ex(const char* path)
 {
     char native_path[TIG_MAX_PATH];
 
-    strcpy(native_path, path);
-    compat_windows_path_to_native(native_path);
-    compat_resolve_path(native_path);
+    if (!tig_file_native_path(native_path, path)) { return -1; }
 
     return tig_file_mkdir_ex_native(native_path);
 }
@@ -2250,9 +2246,7 @@ int tig_file_rmdir_ex(const char* path)
 {
     char native_path[TIG_MAX_PATH];
 
-    strcpy(native_path, path);
-    compat_windows_path_to_native(native_path);
-    compat_resolve_path(native_path);
+    if (!tig_file_native_path(native_path, path)) { return -1; }
 
     return tig_file_rmdir_ex_native(native_path);
 }
@@ -2261,9 +2255,7 @@ bool tig_file_extract(const char* filename, char* path)
 {
     char native_filename[TIG_MAX_PATH];
 
-    strcpy(native_filename, filename);
-    compat_windows_path_to_native(native_filename);
-    compat_resolve_path(native_filename);
+    if (!tig_file_native_path(native_filename, filename)) { return false; }
 
     return tig_file_extract_native(native_filename, path);
 }
@@ -2272,9 +2264,7 @@ void tig_file_list_create(TigFileList* list, const char* pattern)
 {
     char native_pattern[TIG_MAX_PATH];
 
-    strcpy(native_pattern, pattern);
-    compat_windows_path_to_native(native_pattern);
-    compat_resolve_path(native_pattern);
+    if (!tig_file_native_path(native_pattern, pattern)) { list->count = 0; list->entries = NULL; return; }
 
     tig_file_list_create_native(list, native_pattern);
 }
@@ -2283,9 +2273,7 @@ bool tig_file_exists(const char* path, TigFileInfo* info)
 {
     char native_path[TIG_MAX_PATH];
 
-    strcpy(native_path, path);
-    compat_windows_path_to_native(native_path);
-    compat_resolve_path(native_path);
+    if (!tig_file_native_path(native_path, path)) { return false; }
 
     return tig_file_exists_native(native_path, info);
 }
@@ -2295,13 +2283,9 @@ bool tig_file_exists_in_path(const char* search_path, const char* file_name, Tig
     char native_search_path[TIG_MAX_PATH];
     char native_file_name[TIG_MAX_PATH];
 
-    strcpy(native_search_path, search_path);
-    compat_windows_path_to_native(native_search_path);
-    compat_resolve_path(native_search_path);
+    if (!tig_file_native_path(native_search_path, search_path)) { return false; }
 
-    strcpy(native_file_name, file_name);
-    compat_windows_path_to_native(native_file_name);
-    compat_resolve_path(native_file_name);
+    if (!tig_file_native_path(native_file_name, file_name)) { return false; }
 
     return tig_file_exists_in_path_native(native_search_path, native_file_name, info);
 }
@@ -2310,9 +2294,7 @@ int tig_file_remove(const char* path)
 {
     char native_path[TIG_MAX_PATH];
 
-    strcpy(native_path, path);
-    compat_windows_path_to_native(native_path);
-    compat_resolve_path(native_path);
+    if (!tig_file_native_path(native_path, path)) { return -1; }
 
     return tig_file_remove_native(native_path);
 }
@@ -2322,13 +2304,9 @@ int tig_file_rename(const char* old_file_name, const char* new_file_name)
     char native_old_file_name[TIG_MAX_PATH];
     char native_new_file_name[TIG_MAX_PATH];
 
-    strcpy(native_old_file_name, old_file_name);
-    compat_windows_path_to_native(native_old_file_name);
-    compat_resolve_path(native_old_file_name);
+    if (!tig_file_native_path(native_old_file_name, old_file_name)) { return -1; }
 
-    strcpy(native_new_file_name, new_file_name);
-    compat_windows_path_to_native(native_new_file_name);
-    compat_resolve_path(native_new_file_name);
+    if (!tig_file_native_path(native_new_file_name, new_file_name)) { return -1; }
 
     return tig_file_rename_native(native_old_file_name, native_new_file_name);
 }
@@ -2341,9 +2319,7 @@ TigFile* tig_file_fopen(const char* path, const char* mode)
         return NULL;
     }
 
-    strcpy(native_path, path);
-    compat_windows_path_to_native(native_path);
-    compat_resolve_path(native_path);
+    if (!tig_file_native_path(native_path, path)) { return NULL; }
 
     return tig_file_fopen_native(native_path, mode);
 }
@@ -2352,9 +2328,7 @@ TigFile* tig_file_reopen(const char* path, const char* mode, TigFile* stream)
 {
     char native_path[TIG_MAX_PATH];
 
-    strcpy(native_path, path);
-    compat_windows_path_to_native(native_path);
-    compat_resolve_path(native_path);
+    if (!tig_file_native_path(native_path, path)) { return NULL; }
 
     return tig_file_reopen_native(native_path, mode, stream);
 }
@@ -2364,13 +2338,9 @@ bool tig_file_copy(const char* src, const char* dst)
     char native_src[TIG_MAX_PATH];
     char native_dst[TIG_MAX_PATH];
 
-    strcpy(native_src, src);
-    compat_windows_path_to_native(native_src);
-    compat_resolve_path(native_src);
+    if (!tig_file_native_path(native_src, src)) { return false; }
 
-    strcpy(native_dst, dst);
-    compat_windows_path_to_native(native_dst);
-    compat_resolve_path(native_dst);
+    if (!tig_file_native_path(native_dst, dst)) { return false; }
 
     return tig_file_copy_native(native_src, native_dst);
 }

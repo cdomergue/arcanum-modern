@@ -189,6 +189,7 @@ bool objid_id_from_str(ObjectID* oid, const char* str)
 bool sub_4E67A0(TigGuid* guid, const char* str)
 {
     int value;
+    char separator;
 
     if (str[0] != 'G' || str[1] != '_') return false;
     str += 2;
@@ -200,7 +201,8 @@ bool sub_4E67A0(TigGuid* guid, const char* str)
     guid->data[3] = value & 0xFF;
     str += 8;
 
-    if (str[0] != '_') return false;
+    separator = str[0];
+    if (separator != '_' && separator != '-') return false;
     str++;
 
     if (!sub_4E6AA0(&value, str, 4)) return false;
@@ -208,7 +210,7 @@ bool sub_4E67A0(TigGuid* guid, const char* str)
     guid->data[5] = value & 0xFF;
     str += 4;
 
-    if (str[0] != '_') return false;
+    if (str[0] != separator) return false;
     str++;
 
     if (!sub_4E6AA0(&value, str, 4)) return false;
@@ -216,7 +218,7 @@ bool sub_4E67A0(TigGuid* guid, const char* str)
     guid->data[7] = value & 0xFF;
     str += 4;
 
-    if (str[0] != '_') return false;
+    if (str[0] != separator) return false;
     str++;
 
     if (!sub_4E6AA0(&value, str, 2)) return false;
@@ -227,7 +229,7 @@ bool sub_4E67A0(TigGuid* guid, const char* str)
     guid->data[9] = value;
     str += 2;
 
-    if (str[0] != '_') return false;
+    if (str[0] != separator) return false;
     str++;
 
     if (!sub_4E6AA0(&value, str, 2)) return false;

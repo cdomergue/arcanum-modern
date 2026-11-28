@@ -30,6 +30,7 @@ with tempfile.TemporaryDirectory(prefix='worlded-gui-') as temporary:
         ('art/portal/paneu0.art', art_file(rotations=8, frames=1), False),
         ('art/portal/paned0.art', art_file(rotations=8, frames=1), False),
         ('maps/test/0.sec', data, True),
+        ('maps/test/example.mob', game_object(True), True),
         ('mes/notes.mes', 'Commentaire\n{1}{Propriété à Tarante}\n'.encode('cp1252'), False),
     ]
     resources += building_prototypes()

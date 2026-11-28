@@ -124,6 +124,7 @@
         referencePanel->setVisible(sideAction->isChecked());updateCopyActions();
     }
     void updateCopyActions() {
+        updateGuidStatus();
         bool selection=referenceFocused?!referenceScene->selectedItems().empty():editing() && !scene->selectedItems().empty();if(canvas->layer==1 || canvas->layer==2)selection=!(referenceFocused?referenceCanvas:canvas)->cellSelection.isEmpty();copyAction->setEnabled(selection);
         pasteAction->setEnabled(editing() && !copied.empty());
         pasteAction->setToolTip(copied.empty()?"Copy a selection from a zone first.":QString("%1 objects from %2 · click to place · Esc to cancel").arg(copied.objects.size()).arg(copied.source));

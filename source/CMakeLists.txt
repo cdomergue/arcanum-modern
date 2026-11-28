@@ -38,6 +38,8 @@ set(SRCS
     "src/game/modern_compat.h"
     "src/game/modern_autosave.c"
     "src/game/modern_autosave.h"
+    "src/game/modern_save_directory.c"
+    "src/game/modern_save_directory.h"
     "src/ui/modern_movie.c"
     "src/ui/modern_movie.h"
     "src/ui/modern_graphics.c"
@@ -432,6 +434,9 @@ if(WIN32)
 endif()
 
 add_executable(check-gamepad EXCLUDE_FROM_ALL "../tests/test_gamepad.c" "src/ui/modern_gamepad.c")
+add_executable(check-save-directory EXCLUDE_FROM_ALL "../tests/test_save_directory.c" "src/game/modern_save_directory.c")
+target_include_directories(check-save-directory PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src")
+target_link_libraries(check-save-directory PRIVATE ${TIG_LIBRARY})
 target_include_directories(check-gamepad PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src")
 target_link_libraries(check-gamepad PRIVATE SDL3::SDL3)
 if(NOT MSVC)
