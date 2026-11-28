@@ -63,7 +63,7 @@ class PackageWorkflow(unittest.TestCase):
             self.assertFalse(app.dirty)
             finish(app.validate)
             finish(app.compile)
-            self.assertEqual(app.paths["package"].get(), str(package))
+            self.assertTrue(package.samefile(app.paths["package"].get()))
             finish(app.inspect)
             self.assertIn("Verified", app.metadata["text"])
             self.assertGreater(int(app.tables["Operations"].set("0", "Bytes")), 0)

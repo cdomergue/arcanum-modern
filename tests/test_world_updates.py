@@ -61,7 +61,7 @@ class Packages(unittest.TestCase):
         new=copy.deepcopy(self.base);new['revision']=2;second=self.compiled(new,'v2')
         replace=package.os.replace
         def failing(source,target):
-            if Path(target)==registry:raise OSError('simulated publication failure')
+            if Path(target).resolve()==registry.resolve():raise OSError('simulated publication failure')
             return replace(source,target)
         with patch.object(package.os,'replace',side_effect=failing):
             with self.assertRaises(OSError):package.install_package(second,self.game)
